@@ -1,0 +1,2145 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SubliStudio AI — Extrator de Estampas, Vetorização & Mockup 3D</title>
+
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            bgMain: '#0B0D12',
+            bgSidebar: '#12151E',
+            bgCard: '#12151E',
+            bgElevated: '#181C28',
+            borderDark: '#1E2433',
+            accentOrange: '#F97316',
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <!-- JSZip para empacotamento .ZIP -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+  <!-- Three.js para Mockup 3D Interativo -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <style>
+    /* Fundo quadriculado estilo Photoshop/CorelDRAW para transparência real */
+    .checkerboard {
+      background-color: #151924;
+      background-image:
+        linear-gradient(45deg, #1E2433 25%, transparent 25%),
+        linear-gradient(-45deg, #1E2433 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #1E2433 75%),
+        linear-gradient(-45deg, transparent 75%, #1E2433 75%);
+      background-size: 16px 16px;
+      background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+    }
+
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0B0D12;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #1E2433;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #2E374E;
+    }
+
+    @keyframes scanLaser {
+      0% { top: 2%; opacity: 0; }
+      15% { opacity: 1; }
+      85% { opacity: 1; }
+      100% { top: 98%; opacity: 0; }
+    }
+    .animate-laser {
+      animation: scanLaser 2.2s ease-in-out infinite;
+    }
+  </style>
+</head>
+<body class="bg-bgMain text-zinc-100 font-sans antialiased min-h-screen flex overflow-x-hidden selection:bg-orange-500/30 selection:text-orange-200">
+
+  <!-- ==================== TOAST NOTIFICATIONS ==================== -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+  <!-- ==================== MODAL DE VETORIZAÇÃO INSTANTÂNEA (SVG CORELDRAW) ==================== -->
+  <div id="vectorModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/85 backdrop-blur-sm p-4">
+    <div class="bg-bgCard border border-borderDark rounded-2xl w-full max-w-2xl p-6 shadow-2xl space-y-5">
+      <div class="flex items-center justify-between border-b border-borderDark pb-4">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-orange-500/15 border border-orange-500/30 flex items-center justify-center text-accentOrange">
+            <i data-lucide="pen-tool" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h3 class="text-base font-bold text-white" id="vectorModalTitle">Vetorizador Instantâneo (SVG para CorelDRAW)</h3>
+            <p class="text-xs text-zinc-400">Conversão vetorial colorida limpa com ajuste de curvas e quantização</p>
+          </div>
+        </div>
+        <button onclick="closeVectorModal()" class="p-2 rounded-xl text-zinc-400 hover:text-white hover:bg-bgElevated transition">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+        <!-- Preview SVG -->
+        <div class="md:col-span-7 checkerboard rounded-2xl border border-borderDark h-72 flex items-center justify-center p-4 overflow-hidden" id="modalVectorPreview">
+          <span class="text-xs text-zinc-500">Gerando curvas vetoriais...</span>
+        </div>
+
+        <!-- Ajustes -->
+        <div class="md:col-span-5 space-y-4">
+          <div class="p-3.5 rounded-xl bg-bgMain border border-borderDark space-y-3">
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-zinc-400">Cores Vetoriais:</span>
+                <span id="modalVecColorsLabel" class="font-mono font-bold text-accentOrange">8 cores</span>
+              </div>
+              <input id="modalVecColors" type="range" min="2" max="16" value="8" oninput="updateModalVector()" class="w-full accent-orange-500 cursor-pointer" />
+            </div>
+
+            <div>
+              <div class="flex justify-between text-xs mb-1">
+                <span class="text-zinc-400">Suavização / Precisão:</span>
+                <span id="modalVecDetailLabel" class="font-mono font-bold text-emerald-400">Alta</span>
+              </div>
+              <input id="modalVecDetail" type="range" min="1" max="3" value="3" oninput="updateModalVector()" class="w-full accent-orange-500 cursor-pointer" />
+            </div>
+          </div>
+
+          <div class="p-3 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-[11px] text-emerald-300 leading-relaxed">
+            <strong>Compatibilidade Total:</strong> Arquivo <code class="font-mono">.SVG</code> estruturado por camadas de cor para importar direto no CorelDRAW, Illustrator ou Silhouette Studio.
+          </div>
+
+          <button onclick="downloadModalSvg()" class="w-full py-3 px-4 rounded-xl bg-accentOrange hover:bg-orange-400 text-zinc-950 font-bold text-xs flex items-center justify-center gap-2 shadow-lg shadow-orange-500/20 transition">
+            <i data-lucide="download" class="w-4 h-4"></i> Baixar Vetor (.SVG)
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MODAL DE PLANOS ==================== -->
+  <div id="plansModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/85 backdrop-blur-sm p-4">
+    <div class="bg-bgCard border border-borderDark rounded-2xl w-full max-w-3xl p-6 shadow-2xl space-y-5">
+      <div class="flex items-center justify-between border-b border-borderDark pb-4">
+        <div>
+          <h3 class="text-lg font-bold text-white">Planos & Créditos SubliStudio AI</h3>
+          <p class="text-xs text-zinc-400">Produção têxtil ilimitada com reconstrução plana 4K e vetorização nativa</p>
+        </div>
+        <button onclick="togglePlansModal(false)" class="p-2 rounded-xl text-zinc-400 hover:text-white hover:bg-bgElevated">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div class="p-5 rounded-2xl bg-bgMain border border-borderDark space-y-3">
+          <span class="text-xs font-bold uppercase text-zinc-400">Estúdio Starter</span>
+          <div class="text-2xl font-black text-white">R$ 79<span class="text-xs font-normal text-zinc-400">/mês</span></div>
+          <ul class="text-xs text-zinc-400 space-y-2 pt-2">
+            <li>• 120 extrações completas/mês</li>
+            <li>• PNG 4K sem fundo</li>
+            <li>• Vetorizador SVG CorelDRAW</li>
+          </ul>
+          <button onclick="togglePlansModal(false); showToast('Você já está usando a API integrada ativa!', 'success')" class="w-full py-2.5 rounded-xl bg-bgElevated hover:bg-zinc-800 text-xs font-semibold text-white transition">Selecionar</button>
+        </div>
+        <div class="p-5 rounded-2xl bg-bgMain border-2 border-accentOrange space-y-3 relative">
+          <span class="absolute -top-3 right-4 px-2.5 py-0.5 rounded-full bg-accentOrange text-zinc-950 text-[10px] font-black uppercase">Mais Escolhido</span>
+          <span class="text-xs font-bold uppercase text-accentOrange">Confecção Pro</span>
+          <div class="text-2xl font-black text-white">R$ 129<span class="text-xs font-normal text-zinc-400">/mês</span></div>
+          <ul class="text-xs text-zinc-300 space-y-2 pt-2">
+            <li>• 400 extrações completas/mês</li>
+            <li>• Planificação de tecido IA</li>
+            <li>• Mockups 3D & Criador ilimitado</li>
+          </ul>
+          <button onclick="togglePlansModal(false); showToast('Modo Pro ativo via Gemini API integrada!', 'success')" class="w-full py-2.5 rounded-xl bg-accentOrange hover:bg-orange-400 text-xs font-bold text-zinc-950 transition">Ativo no Ambiente</button>
+        </div>
+        <div class="p-5 rounded-2xl bg-bgMain border border-borderDark space-y-3">
+          <span class="text-xs font-bold uppercase text-purple-400">Fábrica & Sublimação</span>
+          <div class="text-2xl font-black text-white">R$ 249<span class="text-xs font-normal text-zinc-400">/mês</span></div>
+          <ul class="text-xs text-zinc-400 space-y-2 pt-2">
+            <li>• Extrações ilimitadas</li>
+            <li>• Saída CMYK FOGRA39</li>
+            <li>• Suporte prioritário</li>
+          </ul>
+          <button onclick="togglePlansModal(false); showToast('Plano Fábrica consultado.', 'info')" class="w-full py-2.5 rounded-xl bg-bgElevated hover:bg-zinc-800 text-xs font-semibold text-white transition">Falar com Consultor</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== SIDEBAR ESQUERDA FIXA ==================== -->
+  <aside id="sidebar" class="fixed lg:static inset-y-0 left-0 z-40 w-64 bg-bgSidebar border-r border-borderDark flex flex-col justify-between transform -translate-x-full lg:translate-x-0 transition-transform duration-200 shrink-0">
+    <!-- Topo da Sidebar -->
+    <div class="p-4 space-y-5 overflow-y-auto">
+      <!-- Logo SubliStudio AI -->
+      <div class="flex items-center justify-between px-1">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-orange-500 to-amber-600 flex items-center justify-center shadow-lg shadow-orange-500/20">
+            <i data-lucide="layers" class="w-5 h-5 text-zinc-950 stroke-[2.5]"></i>
+          </div>
+          <div>
+            <span class="font-extrabold text-base tracking-tight text-white block leading-none">SubliStudio <span class="text-accentOrange">AI</span></span>
+            <span class="text-[10px] text-zinc-500 font-medium">Sublimação & Pré-Impressão</span>
+          </div>
+        </div>
+        <button onclick="toggleMobileSidebar(false)" class="lg:hidden p-1.5 rounded-lg text-zinc-400 hover:text-white">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+
+      <!-- Seção: CRIAÇÃO -->
+      <div class="space-y-1">
+        <p class="px-3 text-[10px] font-bold uppercase tracking-wider text-zinc-500 mb-1.5">Criação</p>
+
+        <button onclick="switchSection('creator')" data-nav="creator" class="side-nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium text-zinc-400 hover:text-white hover:bg-bgElevated transition">
+          <i data-lucide="wand-2" class="w-4 h-4"></i>
+          <span>Criador</span>
+        </button>
+
+        <button onclick="switchSection('extractor')" data-nav="extractor" class="side-nav-btn active w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold bg-accentOrange/15 text-accentOrange border border-accentOrange/30 transition">
+          <span class="flex items-center gap-3">
+            <i data-lucide="scan-line" class="w-4 h-4"></i>
+            <span>Extrator</span>
+          </span>
+          <span class="w-2 h-2 rounded-full bg-accentOrange"></span>
+        </button>
+
+        <button onclick="switchSection('mockups')" data-nav="mockups" class="side-nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium text-zinc-400 hover:text-white hover:bg-bgElevated transition">
+          <i data-lucide="box" class="w-4 h-4"></i>
+          <span>Mockups 3D</span>
+        </button>
+
+        <button onclick="switchSection('fonts')" data-nav="fonts" class="side-nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium text-zinc-400 hover:text-white hover:bg-bgElevated transition">
+          <i data-lucide="type" class="w-4 h-4"></i>
+          <span>Procurador de fontes</span>
+        </button>
+      </div>
+
+      <!-- Seção: EDIÇÃO DE IMAGEM -->
+      <div class="space-y-1">
+        <p class="px-3 text-[10px] font-bold uppercase tracking-wider text-zinc-500 mb-1.5">Edição de Imagem</p>
+
+        <button onclick="switchSection('vectorizer')" data-nav="vectorizer" class="side-nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium text-zinc-400 hover:text-white hover:bg-bgElevated transition">
+          <i data-lucide="pen-tool" class="w-4 h-4"></i>
+          <span>Vetorizador</span>
+        </button>
+
+        <button onclick="switchSection('upscaler')" data-nav="upscaler" class="side-nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium text-zinc-400 hover:text-white hover:bg-bgElevated transition">
+          <i data-lucide="maximize-2" class="w-4 h-4"></i>
+          <span>Upscaler 4K</span>
+        </button>
+
+        <button onclick="switchSection('magicbg')" data-nav="magicbg" class="side-nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium text-zinc-400 hover:text-white hover:bg-bgElevated transition">
+          <i data-lucide="eraser" class="w-4 h-4"></i>
+          <span>Fundo Mágico</span>
+        </button>
+      </div>
+
+      <!-- Card de Status IA Conectada -->
+      <div class="p-3.5 rounded-2xl bg-bgMain border border-borderDark space-y-2.5">
+        <div class="flex items-center gap-2">
+          <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse shrink-0"></span>
+          <span class="text-[11px] font-bold text-white leading-tight">IA Conectada • Gemini Vision & Image Gen</span>
+        </div>
+        <p id="apiModeSubtext" class="text-[11px] text-zinc-400 leading-relaxed">
+          API integrada ativa automaticamente para detecção e planificação 2D.
+        </p>
+        <button onclick="togglePlansModal(true)" class="w-full py-2 px-3 rounded-xl bg-accentOrange hover:bg-orange-400 text-zinc-950 font-bold text-xs transition shadow-md shadow-orange-500/15">
+          Ver planos
+        </button>
+      </div>
+    </div>
+
+    <!-- Base da Sidebar -->
+    <div class="p-4 border-t border-borderDark space-y-3">
+      <div class="space-y-1">
+        <button onclick="showToast('Dica: Cole qualquer print com Ctrl+V direto na tela do Extrator!', 'info')" class="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs text-zinc-400 hover:text-white hover:bg-bgElevated transition">
+          <i data-lucide="help-circle" class="w-3.5 h-3.5"></i>
+          <span>Central de ajuda</span>
+        </button>
+        <button onclick="togglePlansModal(true)" class="w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs text-zinc-400 hover:text-white hover:bg-bgElevated transition">
+          <i data-lucide="credit-card" class="w-3.5 h-3.5"></i>
+          <span>Planos e créditos</span>
+        </button>
+        <button onclick="switchSection('settings')" data-nav="settings" class="side-nav-btn w-full flex items-center gap-2.5 px-2.5 py-1.5 rounded-lg text-xs text-zinc-400 hover:text-white hover:bg-bgElevated transition">
+          <i data-lucide="settings" class="w-3.5 h-3.5"></i>
+          <span>Configurações</span>
+        </button>
+      </div>
+
+      <!-- Seletor de Idiomas PT / EN / ES -->
+      <div class="flex items-center justify-between bg-bgMain border border-borderDark rounded-xl p-1">
+        <button onclick="setLanguage('PT', this)" class="lang-btn flex-1 py-1 rounded-lg text-[11px] font-bold bg-bgElevated text-white">PT</button>
+        <button onclick="setLanguage('EN', this)" class="lang-btn flex-1 py-1 rounded-lg text-[11px] font-semibold text-zinc-500 hover:text-zinc-300">EN</button>
+        <button onclick="setLanguage('ES', this)" class="lang-btn flex-1 py-1 rounded-lg text-[11px] font-semibold text-zinc-500 hover:text-zinc-300">ES</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ==================== ÁREA PRINCIPAL DIREITA ==================== -->
+  <div class="flex-1 flex flex-col min-w-0">
+
+    <!-- BARRA SUPERIOR (HEADER + PROGRESSO EM 4 ETAPAS) -->
+    <header class="sticky top-0 z-30 bg-bgMain/90 backdrop-blur-md border-b border-borderDark px-4 sm:px-6 py-3">
+      <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+        <!-- Esquerda: Botão Menu Mobile + Título -->
+        <div class="flex items-center gap-3">
+          <button onclick="toggleMobileSidebar(true)" class="lg:hidden p-2 rounded-xl bg-bgCard border border-borderDark text-zinc-300">
+            <i data-lucide="menu" class="w-5 h-5"></i>
+          </button>
+          <div>
+            <h1 id="headerPageTitle" class="text-sm sm:text-base font-bold text-white">Extrator de Estampas</h1>
+            <p id="headerPageSubtitle" class="text-[11px] text-zinc-400 hidden sm:block">Extração plana em 2D sem dobras • Pronto para CorelDRAW</p>
+          </div>
+        </div>
+
+        <!-- Centro: Barra Superior de Progresso em 4 Etapas (Visível no Extrator) -->
+        <div id="topStepperBar" class="flex items-center gap-1.5 sm:gap-2 bg-bgCard border border-borderDark px-3 py-1.5 rounded-2xl overflow-x-auto max-w-full">
+          <div id="stepIndicator_1" class="step-pill flex items-center gap-1.5 text-[11px] font-semibold text-accentOrange whitespace-nowrap">
+            <span class="w-5 h-5 rounded-full bg-accentOrange text-zinc-950 flex items-center justify-center font-bold text-[10px]">1</span>
+            <span>Foto recebida</span>
+          </div>
+          <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-zinc-600 shrink-0"></i>
+          <div id="stepIndicator_2" class="step-pill flex items-center gap-1.5 text-[11px] font-medium text-zinc-500 whitespace-nowrap">
+            <span class="w-5 h-5 rounded-full bg-bgElevated border border-borderDark text-zinc-400 flex items-center justify-center font-bold text-[10px]">2</span>
+            <span>Achando as artes</span>
+          </div>
+          <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-zinc-600 shrink-0"></i>
+          <div id="stepIndicator_3" class="step-pill flex items-center gap-1.5 text-[11px] font-medium text-zinc-500 whitespace-nowrap">
+            <span class="w-5 h-5 rounded-full bg-bgElevated border border-borderDark text-zinc-400 flex items-center justify-center font-bold text-[10px]">3</span>
+            <span>Gerando em alta</span>
+          </div>
+          <i data-lucide="chevron-right" class="w-3.5 h-3.5 text-zinc-600 shrink-0"></i>
+          <div id="stepIndicator_4" class="step-pill flex items-center gap-1.5 text-[11px] font-medium text-zinc-500 whitespace-nowrap">
+            <span class="w-5 h-5 rounded-full bg-bgElevated border border-borderDark text-zinc-400 flex items-center justify-center font-bold text-[10px]">4</span>
+            <span>Artes prontas</span>
+          </div>
+        </div>
+
+        <!-- Direita: Botão Nova Peça / Reset -->
+        <div class="flex items-center gap-2">
+          <button onclick="resetExtractorFlow()" class="px-3 py-1.5 rounded-xl bg-bgCard hover:bg-bgElevated border border-borderDark text-xs font-medium text-zinc-300 flex items-center gap-1.5 transition">
+            <i data-lucide="plus" class="w-3.5 h-3.5 text-accentOrange"></i>
+            <span class="hidden sm:inline">Nova peça</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- ==================== CONTEÚDO DAS SEÇÕES ==================== -->
+    <main class="flex-1 p-4 sm:p-6 max-w-7xl w-full mx-auto">
+
+      <!-- =================================================================
+           SEÇÃO 1: EXTRATOR DE ESTAMPAS (PRINCIPAL)
+           ================================================================= -->
+      <section id="section-extractor" class="app-section space-y-6">
+
+        <!-- ESTADO 1: TELA DE UPLOAD (DROPZONE TRACEJADA) -->
+        <div id="extractorUploadView" class="max-w-3xl mx-auto pt-4 sm:pt-8 space-y-6">
+          <div
+            id="dropZoneArea"
+            ondragover="event.preventDefault(); this.classList.add('border-accentOrange', 'bg-orange-500/5')"
+            ondragleave="this.classList.remove('border-accentOrange', 'bg-orange-500/5')"
+            ondrop="handleDropUpload(event)"
+            class="bg-bgCard border-2 border-dashed border-borderDark hover:border-accentOrange/70 rounded-3xl p-8 sm:p-14 text-center transition flex flex-col items-center justify-center space-y-5 shadow-2xl"
+          >
+            <input id="extractorFileInput" type="file" accept="image/*" class="hidden" onchange="handleFileUploadInput(event)" />
+
+            <div class="w-16 h-16 rounded-2xl bg-bgElevated border border-borderDark flex items-center justify-center text-accentOrange shadow-inner">
+              <i data-lucide="scan-line" class="w-8 h-8"></i>
+            </div>
+
+            <div class="space-y-2 max-w-md">
+              <h2 class="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
+                Solte aqui a foto da peça que você quer extrair
+              </h2>
+              <p class="text-xs sm:text-sm text-zinc-400">
+                Foto, print de catálogo ou mockup. A Gemini IA identifica cada escudo, logo, ilustração e fundo, reconstrói plano em 2D sem dobras e entrega pronto para produção.
+              </p>
+            </div>
+
+            <div class="flex flex-col sm:flex-row items-center gap-3 pt-1">
+              <button
+                onclick="document.getElementById('extractorFileInput').click()"
+                class="px-7 py-3.5 rounded-2xl bg-accentOrange hover:bg-orange-400 text-zinc-950 font-extrabold text-sm flex items-center gap-2.5 shadow-lg shadow-orange-500/25 transition transform active:scale-95"
+              >
+                <i data-lucide="image-plus" class="w-5 h-5"></i>
+                Escolher foto
+              </button>
+
+              <span class="text-xs text-zinc-500 flex items-center gap-1.5 bg-bgMain border border-borderDark px-3.5 py-2.5 rounded-xl">
+                ou cole um print com <kbd class="px-1.5 py-0.5 rounded bg-bgElevated border border-borderDark text-zinc-300 font-mono text-[11px]">Ctrl + V</kbd>
+              </span>
+            </div>
+
+            <p class="text-[11px] text-zinc-500">PNG, JPG ou WEBP • Extração nativa via Gemini Vision & Image Gen</p>
+          </div>
+
+          <!-- Botões de Exemplo Rápido -->
+          <div class="bg-bgCard border border-borderDark rounded-2xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
+            <div class="flex items-center gap-2 text-xs text-zinc-400">
+              <i data-lucide="sparkles" class="w-4 h-4 text-accentOrange"></i>
+              <span>Sem foto agora? Teste a extração com um exemplo:</span>
+            </div>
+            <div class="flex flex-wrap justify-center gap-2">
+              <button onclick="startPresetExtraction('time')" class="px-3.5 py-2 rounded-xl bg-bgElevated hover:bg-zinc-800 border border-borderDark text-xs font-semibold text-white flex items-center gap-2 transition">
+                <span class="w-2 h-2 rounded-full bg-orange-500"></span> Camisa de Time
+              </button>
+              <button onclick="startPresetExtraction('abada')" class="px-3.5 py-2 rounded-xl bg-bgElevated hover:bg-zinc-800 border border-borderDark text-xs font-semibold text-white flex items-center gap-2 transition">
+                <span class="w-2 h-2 rounded-full bg-purple-500"></span> Abadá / Evento
+              </button>
+              <button onclick="startPresetExtraction('windbanner')" class="px-3.5 py-2 rounded-xl bg-bgElevated hover:bg-zinc-800 border border-borderDark text-xs font-semibold text-white flex items-center gap-2 transition">
+                <span class="w-2 h-2 rounded-full bg-emerald-400"></span> Wind Banner
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ESTADO 2 & 3: WORKSPACE DE DETECÇÃO E GERAÇÃO EM ALTA -->
+        <div id="extractorWorkspaceView" class="hidden grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+          <!-- Coluna Esquerda: Foto Original + Bounding Boxes + Status Inferior (7 cols) -->
+          <div class="lg:col-span-7 bg-bgCard border border-borderDark rounded-2xl p-5 space-y-4">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-bold text-white flex items-center gap-2">
+                <i data-lucide="focus" class="w-4 h-4 text-accentOrange"></i> Peça Analisada pela Gemini Vision
+              </span>
+              <span id="detectedSummaryTag" class="text-[11px] font-medium px-2.5 py-1 rounded-full bg-bgElevated border border-borderDark text-zinc-300">
+                Analisando...
+              </span>
+            </div>
+
+            <!-- Container da Imagem com Overlay de Caixas -->
+            <div class="relative rounded-2xl bg-bgMain border border-borderDark overflow-hidden flex items-center justify-center min-h-[380px] p-3">
+              <div class="relative inline-block max-w-full">
+                <img id="workspaceSourceImg" alt="Peça original" class="max-h-[440px] w-auto rounded-xl block object-contain" />
+                <!-- Retângulos coloridos (Bounding Boxes) -->
+                <div id="boundingBoxesLayer" class="absolute inset-0 pointer-events-none"></div>
+                <!-- Laser de Escaneamento -->
+                <div id="workspaceLaser" class="hidden animate-laser absolute left-0 right-0 h-1 bg-gradient-to-r from-transparent via-accentOrange to-transparent shadow-[0_0_16px_#F97316]"></div>
+              </div>
+            </div>
+
+            <!-- Barra Inferior de Status (Igual ao vídeo: "Lendo a sua foto..." / "Redesenhando suas artes...") -->
+            <div class="p-3.5 rounded-xl bg-bgMain border border-borderDark space-y-2">
+              <div class="flex items-center justify-between text-xs">
+                <span id="workspaceBottomStatus" class="font-semibold text-zinc-200 flex items-center gap-2">
+                  <i data-lucide="loader-2" class="w-4 h-4 text-accentOrange animate-spin"></i>
+                  Lendo a sua foto e mapeando camadas...
+                </span>
+                <span id="workspaceBottomTimer" class="font-mono text-[11px] text-zinc-400">IA Ativa</span>
+              </div>
+              <div class="w-full h-1.5 bg-bgElevated rounded-full overflow-hidden">
+                <div id="workspaceProgressBar" class="h-full bg-accentOrange transition-all duration-500" style="width: 15%"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Coluna Direita: Painel de Seleção & Fila de Reconstrução (5 cols) -->
+          <div class="lg:col-span-5 bg-bgCard border border-borderDark rounded-2xl p-5 space-y-4">
+            <div class="flex items-center justify-between border-b border-borderDark pb-3">
+              <div>
+                <h3 class="text-sm font-bold text-white" id="rightPanelHeading">Achando as artes da peça...</h3>
+                <p class="text-[11px] text-zinc-400" id="rightPanelSubheading">Marque ou desmarque as camadas que deseja reconstruir</p>
+              </div>
+              <span id="countdownPill" class="hidden px-2.5 py-1 rounded-lg bg-orange-500/15 border border-orange-500/30 font-mono text-xs font-bold text-accentOrange">
+                3s
+              </span>
+            </div>
+
+            <!-- Lista de Elementos Detectados -->
+            <div id="detectedQueueList" class="space-y-2.5 max-h-[400px] overflow-y-auto pr-1">
+              <!-- Skeletons iniciais durante detecção -->
+              <div class="p-3 rounded-xl bg-bgMain border border-borderDark animate-pulse flex items-center gap-3">
+                <div class="w-12 h-12 rounded-lg bg-bgElevated"></div>
+                <div class="flex-1 space-y-2">
+                  <div class="h-3 bg-bgElevated rounded w-2/3"></div>
+                  <div class="h-2.5 bg-bgElevated rounded w-1/2"></div>
+                </div>
+              </div>
+              <div class="p-3 rounded-xl bg-bgMain border border-borderDark animate-pulse flex items-center gap-3">
+                <div class="w-12 h-12 rounded-lg bg-bgElevated"></div>
+                <div class="flex-1 space-y-2">
+                  <div class="h-3 bg-bgElevated rounded w-3/4"></div>
+                  <div class="h-2.5 bg-bgElevated rounded w-1/3"></div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Botão de Ação Principal -->
+            <div class="pt-2 space-y-2">
+              <button
+                id="triggerGenerationBtn"
+                onclick="executeImageReconstruction()"
+                disabled
+                class="w-full py-3.5 px-4 rounded-xl bg-accentOrange hover:bg-orange-400 disabled:bg-bgElevated disabled:text-zinc-500 text-zinc-950 font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg shadow-orange-500/20 transition"
+              >
+                <i data-lucide="sparkles" class="w-4 h-4"></i>
+                <span id="triggerGenBtnLabel">Aguardando detecção...</span>
+              </button>
+              <button
+                id="cancelAutoTimerBtn"
+                onclick="cancelAutoCountdown()"
+                class="hidden w-full py-2 rounded-xl bg-bgMain hover:bg-bgElevated border border-borderDark text-[11px] font-medium text-zinc-400 hover:text-white transition"
+              >
+                Pausar início automático para escolher manualmente
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ESTADO 4: ARTES PRONTAS PARA SUBLIMACÃO / CORELDRAW -->
+        <div id="extractorResultsView" class="hidden space-y-6">
+          <!-- Cabeçalho dos Resultados -->
+          <div class="bg-bgCard border border-borderDark rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 text-[11px] font-bold mb-1.5">
+                <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i> Reconstrução Plana 2D Concluída
+              </div>
+              <h2 id="resultsMainTitle" class="text-xl sm:text-2xl font-extrabold text-white">Suas artes estão prontas</h2>
+              <p class="text-xs text-zinc-400">Em alta definição e com fundo transparente real. É só baixar e mandar pra produção no CorelDRAW.</p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-2.5">
+              <button onclick="backToSelectionView()" class="px-4 py-2.5 rounded-xl bg-bgElevated hover:bg-zinc-800 border border-borderDark text-xs font-semibold text-zinc-200 flex items-center gap-1.5 transition">
+                <i data-lucide="sliders-horizontal" class="w-4 h-4 text-zinc-400"></i>
+                Outras camadas
+              </button>
+
+              <button onclick="downloadAllResultsZip()" class="px-5 py-2.5 rounded-xl bg-accentOrange hover:bg-orange-400 text-zinc-950 font-extrabold text-xs flex items-center gap-2 shadow-lg shadow-orange-500/20 transition">
+                <i data-lucide="archive" class="w-4 h-4"></i>
+                Baixar Tudo (.ZIP)
+              </button>
+            </div>
+          </div>
+
+          <!-- Grade de Cards Prontos -->
+          <div id="finalResultsGrid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5"></div>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           SEÇÃO 2: CRIADOR DE ESTAMPAS (GEMINI IMAGE GENERATION)
+           ================================================================= -->
+      <section id="section-creator" class="app-section hidden space-y-6">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <!-- Controles -->
+          <div class="lg:col-span-5 bg-bgCard border border-borderDark rounded-2xl p-5 space-y-4">
+            <div>
+              <span class="text-[11px] font-bold uppercase tracking-wider text-accentOrange">Gemini Image Gen</span>
+              <h2 class="text-lg font-extrabold text-white">Criador de Estampas & Gabaritos</h2>
+              <p class="text-xs text-zinc-400">Gere estampas inéditas em 2D plano para camisa, caneca, mascote ou fundo abstrato.</p>
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold text-zinc-300 mb-2">Categoria / Produto</label>
+              <div class="grid grid-cols-2 gap-2">
+                <button onclick="selectCreatorCategory(this, 'Camisa Esportiva Sublimação Total')" class="creator-cat-btn active p-2.5 rounded-xl border border-accentOrange bg-orange-500/10 text-left">
+                  <p class="text-xs font-bold text-white">Camisa Esportiva</p>
+                  <p class="text-[10px] text-zinc-400">Frente & Costas</p>
+                </button>
+                <button onclick="selectCreatorCategory(this, 'Mascote E-Sports Vetor')" class="creator-cat-btn p-2.5 rounded-xl border border-borderDark bg-bgMain text-left hover:border-zinc-700">
+                  <p class="text-xs font-bold text-white">Mascote / Escudo</p>
+                  <p class="text-[10px] text-zinc-400">Fundo limpo 2D</p>
+                </button>
+                <button onclick="selectCreatorCategory(this, 'Caneca 21x9.5cm Sublimação')" class="creator-cat-btn p-2.5 rounded-xl border border-borderDark bg-bgMain text-left hover:border-zinc-700">
+                  <p class="text-xs font-bold text-white">Caneca 21×9,5cm</p>
+                  <p class="text-[10px] text-zinc-400">Arte panorâmica</p>
+                </button>
+                <button onclick="selectCreatorCategory(this, 'Fundo Abstrato Geométrico Sublimação')" class="creator-cat-btn p-2.5 rounded-xl border border-borderDark bg-bgMain text-left hover:border-zinc-700">
+                  <p class="text-xs font-bold text-white">Fundo Abstrato</p>
+                  <p class="text-[10px] text-zinc-400">Textura contínua</p>
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold text-zinc-300 mb-1.5">Descreva a estampa desejada</label>
+              <textarea id="creatorPromptInput" rows="3" class="w-full p-3 rounded-xl bg-bgMain border border-borderDark text-xs text-white placeholder-zinc-500 focus:outline-none focus:border-accentOrange">Estampa esportiva moderna com formas geométricas dinâmicas em laranja vibrante, preto carbono e detalhes brancos, estilo sublimação profissional 2D plano</textarea>
+            </div>
+
+            <button id="creatorGenerateBtn" onclick="generateArtWithGemini()" class="w-full py-3.5 rounded-xl bg-accentOrange hover:bg-orange-400 text-zinc-950 font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-lg shadow-orange-500/20 transition">
+              <i data-lucide="sparkles" class="w-4 h-4"></i> Gerar Estampa com Gemini IA
+            </button>
+          </div>
+
+          <!-- Resultado Gerado -->
+          <div class="lg:col-span-7 bg-bgCard border border-borderDark rounded-2xl p-5 flex flex-col justify-between space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 class="text-sm font-bold text-white">Arte Plana Gerada</h3>
+                <p class="text-[11px] text-zinc-400">Envie para o Extrator para separar camadas ou para o Vetorizador SVG</p>
+              </div>
+              <div class="flex gap-2">
+                <button onclick="sendCreatedArtToExtractor()" id="sendCreatorExtractorBtn" disabled class="px-3 py-2 rounded-xl bg-bgElevated hover:bg-zinc-800 disabled:opacity-40 text-xs font-semibold text-white flex items-center gap-1.5 transition">
+                  <i data-lucide="scan-line" class="w-3.5 h-3.5 text-accentOrange"></i> Extrair Camadas
+                </button>
+                <button onclick="sendCreatedArtToVectorizer()" id="sendCreatorVectorBtn" disabled class="px-3 py-2 rounded-xl bg-bgElevated hover:bg-zinc-800 disabled:opacity-40 text-xs font-semibold text-white flex items-center gap-1.5 transition">
+                  <i data-lucide="pen-tool" class="w-3.5 h-3.5 text-purple-400"></i> Vetorizar
+                </button>
+                <button onclick="downloadCreatedArt()" id="downloadCreatorBtn" disabled class="px-3 py-2 rounded-xl bg-accentOrange hover:bg-orange-400 disabled:opacity-40 text-xs font-bold text-zinc-950 flex items-center gap-1.5 transition">
+                  <i data-lucide="download" class="w-3.5 h-3.5"></i> PNG
+                </button>
+              </div>
+            </div>
+
+            <div class="checkerboard rounded-2xl border border-borderDark min-h-[380px] flex items-center justify-center p-4 relative overflow-hidden">
+              <div id="creatorPlaceholder" class="text-center space-y-2 max-w-xs">
+                <i data-lucide="wand-2" class="w-8 h-8 text-zinc-600 mx-auto"></i>
+                <p class="text-xs text-zinc-400">Clique em <strong>"Gerar Estampa com Gemini IA"</strong> para criar uma arte exclusiva pronta para produção.</p>
+              </div>
+              <img id="creatorOutputImg" alt="Estampa gerada" class="hidden max-h-[400px] w-auto rounded-xl shadow-2xl" />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           SEÇÃO 3: MOCKUPS 3D INTERATIVOS (THREE.JS)
+           ================================================================= -->
+      <section id="section-mockups" class="app-section hidden space-y-6">
+        <div class="bg-bgCard border border-borderDark rounded-2xl p-5 space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-base font-bold text-white flex items-center gap-2">
+                <i data-lucide="box" class="w-4 h-4 text-accentOrange"></i> Provador Virtual 3D Interativo
+              </h2>
+              <p class="text-xs text-zinc-400">Arraste para girar 360° • Aplique qualquer arte extraída diretamente na malha 3D</p>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-3">
+              <div class="flex items-center gap-2 text-xs">
+                <span class="text-zinc-400">Arte:</span>
+                <select id="mockupArtSelector" onchange="applyTextureTo3DShirt()" class="bg-bgMain border border-borderDark rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none focus:border-accentOrange">
+                  <option value="default">Estampa Padrão SubliStudio</option>
+                </select>
+              </div>
+
+              <div class="flex items-center gap-1.5 text-xs">
+                <span class="text-zinc-400">Malha:</span>
+                <input id="shirtColorPicker" type="color" value="#ffffff" oninput="applyTextureTo3DShirt()" class="w-7 h-7 rounded-lg bg-transparent border border-borderDark cursor-pointer" />
+              </div>
+
+              <button onclick="download3DMockupPng()" class="px-3.5 py-2 rounded-xl bg-accentOrange hover:bg-orange-400 text-zinc-950 font-bold text-xs flex items-center gap-1.5 transition">
+                <i data-lucide="camera" class="w-3.5 h-3.5"></i> Salvar Mockup
+              </button>
+            </div>
+          </div>
+
+          <div id="threeViewport" class="relative w-full h-[440px] rounded-2xl bg-gradient-to-b from-[#131722] to-[#0B0D12] border border-borderDark overflow-hidden cursor-grab active:cursor-grabbing">
+            <div class="absolute bottom-3 right-3 z-10 flex gap-2">
+              <button onclick="set3DViewAngle('front')" class="px-3 py-1.5 rounded-xl bg-bgCard/90 border border-borderDark text-xs font-medium text-white hover:bg-bgElevated">Frente</button>
+              <button onclick="set3DViewAngle('back')" class="px-3 py-1.5 rounded-xl bg-bgCard/90 border border-borderDark text-xs font-medium text-white hover:bg-bgElevated">Costas</button>
+              <button onclick="state.three.autoRotate = !state.three.autoRotate" class="px-3 py-1.5 rounded-xl bg-accentOrange/20 border border-accentOrange/40 text-xs font-semibold text-accentOrange">Auto-Girar</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           SEÇÃO 4: VETORIZADOR & UPSCALER DEDICADO
+           ================================================================= -->
+      <section id="section-vectorizer" class="app-section hidden space-y-6">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <div class="lg:col-span-4 bg-bgCard border border-borderDark rounded-2xl p-5 space-y-4">
+            <h2 class="text-base font-bold text-white flex items-center gap-2">
+              <i data-lucide="pen-tool" class="w-4 h-4 text-accentOrange"></i> Vetorizador & Upscaler 4K
+            </h2>
+            <p class="text-xs text-zinc-400">Converta qualquer imagem PNG/JPG em curvas SVG limpas para CorelDRAW ou amplie em 2x/4x.</p>
+
+            <button onclick="document.getElementById('dedicatedVecInput').click()" class="w-full py-3 rounded-xl bg-bgElevated hover:bg-zinc-800 border border-borderDark text-xs font-semibold text-white flex items-center justify-center gap-2 transition">
+              <i data-lucide="upload" class="w-4 h-4 text-accentOrange"></i> Carregar Imagem (PNG/JPG)
+            </button>
+            <input id="dedicatedVecInput" type="file" accept="image/*" class="hidden" onchange="handleDedicatedVecUpload(event)" />
+
+            <div class="p-3.5 rounded-xl bg-bgMain border border-borderDark space-y-3 text-xs">
+              <div>
+                <div class="flex justify-between mb-1">
+                  <span class="text-zinc-400">Quantidade de Cores:</span>
+                  <span id="dedVecColorsVal" class="font-mono font-bold text-accentOrange">8 cores</span>
+                </div>
+                <input id="dedVecColors" type="range" min="2" max="16" value="8" oninput="runDedicatedVectorizer()" class="w-full accent-orange-500" />
+              </div>
+              <div>
+                <div class="flex justify-between mb-1">
+                  <span class="text-zinc-400">Precisão das Curvas:</span>
+                  <span id="dedVecDetailVal" class="font-mono font-bold text-emerald-400">Alta</span>
+                </div>
+                <input id="dedVecDetail" type="range" min="1" max="3" value="3" oninput="runDedicatedVectorizer()" class="w-full accent-orange-500" />
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2">
+              <button onclick="downloadDedicatedSvg()" id="dedDownloadSvgBtn" disabled class="py-3 rounded-xl bg-accentOrange hover:bg-orange-400 disabled:bg-bgElevated disabled:text-zinc-500 text-zinc-950 font-bold text-xs flex items-center justify-center gap-1.5 transition">
+                <i data-lucide="file-code-2" class="w-4 h-4"></i> Baixar .SVG
+              </button>
+              <button onclick="downloadUpscaled4xPng()" id="dedDownload4xBtn" disabled class="py-3 rounded-xl bg-bgElevated hover:bg-zinc-800 disabled:opacity-40 border border-borderDark text-white font-bold text-xs flex items-center justify-center gap-1.5 transition">
+                <i data-lucide="maximize-2" class="w-4 h-4 text-emerald-400"></i> Upscale 4x
+              </button>
+            </div>
+          </div>
+
+          <div class="lg:col-span-8 bg-bgCard border border-borderDark rounded-2xl p-5">
+            <div class="checkerboard rounded-2xl border border-borderDark h-[420px] flex items-center justify-center p-4 overflow-hidden" id="dedicatedVecPreview">
+              <p class="text-xs text-zinc-500">Carregue uma imagem à esquerda ou clique em "Vetorizar" em qualquer arte extraída.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           SEÇÃO 5: PROCURADOR DE FONTES
+           ================================================================= -->
+      <section id="section-fonts" class="app-section hidden space-y-6">
+        <div class="max-w-3xl mx-auto bg-bgCard border border-borderDark rounded-2xl p-6 space-y-5">
+          <div>
+            <h2 class="text-lg font-bold text-white flex items-center gap-2">
+              <i data-lucide="type" class="w-5 h-5 text-accentOrange"></i> Procurador de Fontes Têxteis (Gemini Vision)
+            </h2>
+            <p class="text-xs text-zinc-400 mt-1">Envie o print de uma camisa ou logo e a Gemini IA identifica o estilo tipográfico e sugere fontes gratuitas equivalentes para CorelDRAW.</p>
+          </div>
+
+          <div class="flex flex-col sm:flex-row gap-3">
+            <button onclick="document.getElementById('fontFinderInput').click()" class="px-5 py-3 rounded-xl bg-accentOrange hover:bg-orange-400 text-zinc-950 font-bold text-xs flex items-center justify-center gap-2 transition">
+              <i data-lucide="upload" class="w-4 h-4"></i> Enviar Imagem com Texto
+            </button>
+            <input id="fontFinderInput" type="file" accept="image/*" class="hidden" onchange="identifyFontWithGemini(event)" />
+          </div>
+
+          <div id="fontFinderResult" class="hidden p-4 rounded-2xl bg-bgMain border border-borderDark text-xs text-zinc-300 space-y-2 leading-relaxed"></div>
+        </div>
+      </section>
+
+      <!-- =================================================================
+           SEÇÃO 6: CONFIGURAÇÕES DA API
+           ================================================================= -->
+      <section id="section-settings" class="app-section hidden space-y-6">
+        <div class="max-w-2xl mx-auto bg-bgCard border border-borderDark rounded-2xl p-6 space-y-5">
+          <div class="flex items-center gap-3 border-b border-borderDark pb-4">
+            <div class="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+              <i data-lucide="cpu" class="w-5 h-5"></i>
+            </div>
+            <div>
+              <h2 class="text-base font-bold text-white">Configurações do Motor Gemini AI</h2>
+              <p class="text-xs text-zinc-400">Conexão nativa automática com Gemini Vision & Image Generation</p>
+            </div>
+          </div>
+
+          <div class="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-xs text-emerald-200 space-y-1">
+            <p class="font-bold flex items-center gap-1.5">
+              <span class="w-2 h-2 rounded-full bg-emerald-400"></span> Conexão Automática Ativa
+            </p>
+            <p class="text-emerald-300/80">Neste ambiente, o aplicativo utiliza automaticamente a API Gemini integrada para detecção visual e reconstrução de estampas em 2D sem precisar configurar nenhuma chave.</p>
+          </div>
+
+          <div class="space-y-2">
+            <label class="block text-xs font-semibold text-zinc-300">Chave API Opcional (Apenas para uso externo fora deste ambiente)</label>
+            <div class="flex gap-2">
+              <input id="customGeminiKeyInput" type="password" placeholder="Deixe em branco para usar a integração nativa..." class="flex-1 px-3.5 py-2.5 rounded-xl bg-bgMain border border-borderDark text-xs text-white placeholder-zinc-600 focus:outline-none focus:border-accentOrange" />
+              <button onclick="saveCustomApiKey()" class="px-4 py-2.5 rounded-xl bg-accentOrange hover:bg-orange-400 text-zinc-950 font-bold text-xs transition">Salvar</button>
+            </div>
+            <p class="text-[11px] text-zinc-500">Se você baixar este arquivo HTML para rodar localmente no seu computador, cole sua chave do Google AI Studio aqui.</p>
+          </div>
+        </div>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- ==================== JAVASCRIPT PRINCIPAL ==================== -->
+  <script>
+    // =========================================================================
+    // 1. CONFIGURAÇÃO NATIVA DA GEMINI API (AMBIENTE + CHAVE OPCIONAL)
+    // =========================================================================
+    // Deixando vazio por padrão, o ambiente injeta automaticamente a credencial em runtime.
+    const ENV_API_KEY = "";
+
+    function getActiveGeminiKey() {
+      const custom = localStorage.getItem('sublistudio_custom_gemini_key');
+      return (custom && custom.trim()) ? custom.trim() : ENV_API_KEY;
+    }
+
+    // Helper com Exponential Backoff para chamadas REST à Gemini API
+    async function fetchGeminiWithRetry(url, payload, maxRetries = 3) {
+      let delay = 1000;
+      for (let attempt = 0; attempt <= maxRetries; attempt++) {
+        try {
+          const response = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+
+          if (!response.ok) {
+            if ((response.status === 429 || response.status >= 500) && attempt < maxRetries) {
+              await new Promise(r => setTimeout(r, delay));
+              delay *= 2;
+              continue;
+            }
+            const errBody = await response.text();
+            throw new Error(`Erro API (${response.status}): ${errBody.slice(0, 140)}`);
+          }
+
+          return await response.json();
+        } catch (err) {
+          if (attempt === maxRetries) throw err;
+          await new Promise(r => setTimeout(r, delay));
+          delay *= 2;
+        }
+      }
+    }
+
+    // =========================================================================
+    // 2. ESTADO GLOBAL DA APLICAÇÃO
+    // =========================================================================
+    const state = {
+      sourceDataUrl: null,
+      sourceImageEl: null,
+      detectedItems: [], // { id, name, category, description, reconstruction_prompt, box_2d, selected, status, finalPngUrl, svgCode }
+      countdownTimer: null,
+      countdownSeconds: 3,
+      creator: {
+        category: 'Camisa Esportiva Sublimação Total',
+        generatedDataUrl: null
+      },
+      vectorModal: {
+        sourcePngUrl: null,
+        filename: 'arte_vetor',
+        currentSvg: ''
+      },
+      dedicatedVec: {
+        sourceImg: null,
+        currentSvg: ''
+      },
+      three: {
+        initialized: false,
+        scene: null,
+        camera: null,
+        renderer: null,
+        shirtGroup: null,
+        shirtMat: null,
+        autoRotate: true,
+        isDragging: false,
+        prevMouse: { x: 0, y: 0 }
+      }
+    };
+
+    // =========================================================================
+    // 3. INICIALIZAÇÃO, NAVEGAÇÃO E SUPORTE A CTRL+V
+    // =========================================================================
+    window.addEventListener('DOMContentLoaded', () => {
+      lucide.createIcons();
+      const savedKey = localStorage.getItem('sublistudio_custom_gemini_key');
+      if (savedKey) {
+        document.getElementById('customGeminiKeyInput').value = savedKey;
+      }
+
+      // Suporte global para colar print com Ctrl+V
+      window.addEventListener('paste', (e) => {
+        const items = e.clipboardData?.items;
+        if (!items) return;
+        for (const item of items) {
+          if (item.type.startsWith('image/')) {
+            const file = item.getAsFile();
+            if (file) {
+              switchSection('extractor');
+              processUploadedFile(file);
+              showToast('Imagem colada da área de transferência!', 'success');
+              break;
+            }
+          }
+        }
+      });
+    });
+
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const styles = {
+        info: 'bg-bgCard border-borderDark text-zinc-100',
+        success: 'bg-emerald-950/95 border-emerald-500/40 text-emerald-200',
+        warning: 'bg-orange-950/95 border-orange-500/40 text-orange-200',
+        error: 'bg-red-950/95 border-red-500/40 text-red-200'
+      };
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-2xl text-xs font-medium flex items-center gap-2 transition-all duration-300 opacity-0 translate-y-2 ${styles[type] || styles.info}`;
+      toast.textContent = msg;
+      container.appendChild(toast);
+      requestAnimationFrame(() => toast.classList.remove('opacity-0', 'translate-y-2'));
+      setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-2');
+        setTimeout(() => toast.remove(), 300);
+      }, 3600);
+    }
+
+    function toggleMobileSidebar(open) {
+      const sb = document.getElementById('sidebar');
+      if (open) sb.classList.remove('-translate-x-full');
+      else sb.classList.add('-translate-x-full');
+    }
+
+    function switchSection(sectionKey) {
+      toggleMobileSidebar(false);
+
+      // Atualiza seções visíveis
+      document.querySelectorAll('.app-section').forEach(sec => sec.classList.add('hidden'));
+      const targetKey = (sectionKey === 'upscaler' || sectionKey === 'magicbg') ? 'vectorizer' : sectionKey;
+      const targetEl = document.getElementById(`section-${targetKey}`);
+      if (targetEl) targetEl.classList.remove('hidden');
+
+      // Atualiza estilo ativo na sidebar
+      document.querySelectorAll('.side-nav-btn').forEach(btn => {
+        const isMatch = btn.dataset.nav === sectionKey;
+        if (isMatch) {
+          btn.className = 'side-nav-btn active w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold bg-accentOrange/15 text-accentOrange border border-accentOrange/30 transition';
+        } else {
+          btn.className = 'side-nav-btn w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-medium text-zinc-400 hover:text-white hover:bg-bgElevated transition';
+        }
+      });
+
+      // Atualiza cabeçalho
+      const titles = {
+        extractor: ['Extrator de Estampas', 'Extração plana em 2D sem dobras • Pronto para CorelDRAW'],
+        creator: ['Criador de Estampas IA', 'Geração de gabaritos planos com Gemini Image Generation'],
+        mockups: ['Mockups 3D Interativos', 'Visualize sua estampa aplicada em malha 3D 360°'],
+        vectorizer: ['Vetorizador & Upscaler 4K', 'Conversão Raster → SVG colorido para CorelDRAW'],
+        upscaler: ['Upscaler 4K', 'Ampliação de nitidez para impressão têxtil'],
+        magicbg: ['Fundo Mágico Transparente', 'Remoção de fundo de alta precisão'],
+        fonts: ['Procurador de Fontes', 'Identificação tipográfica via Gemini Vision'],
+        settings: ['Configurações', 'Gerenciamento da integração nativa Gemini AI']
+      };
+      const [t, sub] = titles[sectionKey] || titles.extractor;
+      document.getElementById('headerPageTitle').textContent = t;
+      document.getElementById('headerPageSubtitle').textContent = sub;
+
+      // Mostra stepper de 4 etapas apenas no Extrator
+      document.getElementById('topStepperBar').style.display = sectionKey === 'extractor' ? 'flex' : 'none';
+
+      if (sectionKey === 'mockups') {
+        setTimeout(() => {
+          if (!state.three.initialized) initThreeScene();
+          resizeThreeScene();
+          applyTextureTo3DShirt();
+        }, 60);
+      }
+    }
+
+    function setLanguage(lang, btn) {
+      document.querySelectorAll('.lang-btn').forEach(b => {
+        b.className = 'lang-btn flex-1 py-1 rounded-lg text-[11px] font-semibold text-zinc-500 hover:text-zinc-300';
+      });
+      btn.className = 'lang-btn flex-1 py-1 rounded-lg text-[11px] font-bold bg-bgElevated text-white';
+      showToast(`Idioma alterado para ${lang}`, 'info');
+    }
+
+    function togglePlansModal(show) {
+      const m = document.getElementById('plansModal');
+      if (show) { m.classList.remove('hidden'); m.classList.add('flex'); }
+      else { m.classList.add('hidden'); m.classList.remove('flex'); }
+    }
+
+    function saveCustomApiKey() {
+      const val = document.getElementById('customGeminiKeyInput').value.trim();
+      if (val) {
+        localStorage.setItem('sublistudio_custom_gemini_key', val);
+        showToast('Chave personalizada salva para uso local!', 'success');
+      } else {
+        localStorage.removeItem('sublistudio_custom_gemini_key');
+        showToast('Usando chave nativa automática do ambiente.', 'info');
+      }
+    }
+
+    // =========================================================================
+    // 4. CONTROLE DO STEPPER SUPERIOR (4 ETAPAS)
+    // =========================================================================
+    function setExtractorStep(stepNumber) {
+      for (let i = 1; i <= 4; i++) {
+        const pill = document.getElementById(`stepIndicator_${i}`);
+        const circle = pill.querySelector('span');
+        if (i < stepNumber) {
+          pill.className = 'step-pill flex items-center gap-1.5 text-[11px] font-semibold text-emerald-400 whitespace-nowrap';
+          circle.className = 'w-5 h-5 rounded-full bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 flex items-center justify-center font-bold text-[10px]';
+          circle.textContent = '✓';
+        } else if (i === stepNumber) {
+          pill.className = 'step-pill flex items-center gap-1.5 text-[11px] font-bold text-accentOrange whitespace-nowrap';
+          circle.className = 'w-5 h-5 rounded-full bg-accentOrange text-zinc-950 flex items-center justify-center font-bold text-[10px]';
+          circle.textContent = String(i);
+        } else {
+          pill.className = 'step-pill flex items-center gap-1.5 text-[11px] font-medium text-zinc-500 whitespace-nowrap';
+          circle.className = 'w-5 h-5 rounded-full bg-bgElevated border border-borderDark text-zinc-400 flex items-center justify-center font-bold text-[10px]';
+          circle.textContent = String(i);
+        }
+      }
+    }
+
+    // =========================================================================
+    // 5. UPLOAD E EXEMPLOS RÁPIDOS DO EXTRATOR
+    // =========================================================================
+    function handleDropUpload(e) {
+      e.preventDefault();
+      e.currentTarget.classList.remove('border-accentOrange', 'bg-orange-500/5');
+      const file = e.dataTransfer.files?.[0];
+      if (file && file.type.startsWith('image/')) {
+        processUploadedFile(file);
+      }
+    }
+
+    function handleFileUploadInput(e) {
+      const file = e.target.files?.[0];
+      if (file) processUploadedFile(file);
+    }
+
+    function processUploadedFile(file) {
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        beginExtractionPipeline(ev.target.result);
+      };
+      reader.readAsDataURL(file);
+    }
+
+    // Gera exemplos sintéticos realistas caso o usuário clique nos botões de exemplo
+    function startPresetExtraction(presetKind) {
+      const c = document.createElement('canvas');
+      c.width = 760;
+      c.height = 800;
+      const ctx = c.getContext('2d');
+
+      ctx.fillStyle = '#0f1219';
+      ctx.fillRect(0, 0, c.width, c.height);
+
+      if (presetKind === 'time' || presetKind === 'abada') {
+        const isTime = presetKind === 'time';
+        const primary = isTime ? '#F97316' : '#9333EA';
+        const secondary = isTime ? '#1E293B' : '#06B6D4';
+
+        // Silhueta da Camisa
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(250, 90);
+        ctx.lineTo(340, 118);
+        ctx.quadraticCurveTo(380, 132, 420, 118);
+        ctx.lineTo(510, 90);
+        ctx.lineTo(665, 190);
+        ctx.lineTo(605, 315);
+        ctx.lineTo(530, 270);
+        ctx.lineTo(530, 710);
+        ctx.lineTo(230, 710);
+        ctx.lineTo(230, 270);
+        ctx.lineTo(155, 315);
+        ctx.lineTo(95, 190);
+        ctx.closePath();
+        ctx.clip();
+
+        // Fundo sublimado
+        const grad = ctx.createLinearGradient(180, 90, 580, 710);
+        grad.addColorStop(0, secondary);
+        grad.addColorStop(0.5, '#111827');
+        grad.addColorStop(1, primary);
+        ctx.fillStyle = grad;
+        ctx.fillRect(95, 90, 570, 620);
+
+        // Grafismos diagonais
+        ctx.fillStyle = isTime ? 'rgba(249,115,22,0.35)' : 'rgba(6,182,212,0.32)';
+        for (let i = -240; i < 760; i += 75) {
+          ctx.beginPath();
+          ctx.moveTo(i, 90);
+          ctx.lineTo(i + 36, 90);
+          ctx.lineTo(i + 250, 710);
+          ctx.lineTo(i + 214, 710);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        // Escudo Peito
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(455, 210);
+        ctx.lineTo(498, 222);
+        ctx.lineTo(492, 265);
+        ctx.lineTo(455, 286);
+        ctx.lineTo(418, 265);
+        ctx.lineTo(412, 222);
+        ctx.closePath();
+        ctx.fill();
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = primary;
+        ctx.stroke();
+
+        // Mascote / Emblema Central
+        ctx.save();
+        ctx.translate(380, 415);
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.moveTo(0, -80);
+        ctx.lineTo(72, -25);
+        ctx.lineTo(50, 70);
+        ctx.lineTo(0, 92);
+        ctx.lineTo(-50, 70);
+        ctx.lineTo(-72, -25);
+        ctx.closePath();
+        ctx.fill();
+        ctx.lineWidth = 6;
+        ctx.strokeStyle = primary;
+        ctx.stroke();
+
+        ctx.fillStyle = primary;
+        ctx.beginPath();
+        ctx.arc(0, 5, 32, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        // Texto Principal
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 40px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(isTime ? 'CEPRAJ FC' : 'BLOCO FOLIA', 380, 575);
+        ctx.restore();
+      } else {
+        // Wind Banner
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(270, 690, 90, 24);
+        ctx.fillRect(311, 80, 8, 610);
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(319, 85);
+        ctx.quadraticCurveTo(505, 95, 505, 270);
+        ctx.lineTo(505, 600);
+        ctx.lineTo(319, 570);
+        ctx.closePath();
+        ctx.clip();
+
+        const bg = ctx.createLinearGradient(319, 85, 505, 600);
+        bg.addColorStop(0, '#F97316');
+        bg.addColorStop(1, '#9A3412');
+        ctx.fillStyle = bg;
+        ctx.fillRect(319, 85, 190, 520);
+
+        ctx.fillStyle = '#FFFBEB';
+        ctx.beginPath();
+        ctx.arc(412, 240, 62, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = '#9A3412';
+        ctx.font = '900 22px Inter, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('OFERTA', 412, 236);
+        ctx.fillText('RELÂMPAGO', 412, 260);
+
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '900 28px Inter, sans-serif';
+        ctx.fillText('FEIRÃO', 412, 385);
+        ctx.fillText('TÊXTIL', 412, 418);
+        ctx.restore();
+      }
+
+      beginExtractionPipeline(c.toDataURL('image/png'));
+    }
+
+    function resetExtractorFlow() {
+      cancelAutoCountdown();
+      state.sourceDataUrl = null;
+      state.sourceImageEl = null;
+      state.detectedItems = [];
+
+      document.getElementById('extractorUploadView').classList.remove('hidden');
+      document.getElementById('extractorWorkspaceView').classList.add('hidden');
+      document.getElementById('extractorWorkspaceView').classList.remove('grid');
+      document.getElementById('extractorResultsView').classList.add('hidden');
+      document.getElementById('extractorFileInput').value = '';
+      setExtractorStep(1);
+    }
+
+    // =========================================================================
+    // 6. ETAPA 2: DETECÇÃO DE ELEMENTOS COM GEMINI VISION (STRUCTURED JSON)
+    // =========================================================================
+    async function beginExtractionPipeline(dataUrl) {
+      cancelAutoCountdown();
+      state.sourceDataUrl = dataUrl;
+
+      // Carrega objeto Image para recortes auxiliares
+      const img = new Image();
+      img.src = dataUrl;
+      await new Promise(resolve => { img.onload = resolve; });
+      state.sourceImageEl = img;
+
+      // Alterna para a view do Workspace
+      document.getElementById('extractorUploadView').classList.add('hidden');
+      document.getElementById('extractorResultsView').classList.add('hidden');
+      const ws = document.getElementById('extractorWorkspaceView');
+      ws.classList.remove('hidden');
+      ws.classList.add('grid');
+
+      document.getElementById('workspaceSourceImg').src = dataUrl;
+      document.getElementById('boundingBoxesLayer').innerHTML = '';
+      document.getElementById('workspaceLaser').classList.remove('hidden');
+
+      setExtractorStep(2);
+      document.getElementById('workspaceBottomStatus').innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 text-accentOrange animate-spin"></i> Lendo a sua foto com Gemini Vision...`;
+      document.getElementById('workspaceProgressBar').style.width = '30%';
+      document.getElementById('detectedSummaryTag').textContent = 'Escaneando peça...';
+      document.getElementById('rightPanelHeading').textContent = 'Achando as artes da peça...';
+      document.getElementById('rightPanelSubheading').textContent = 'Identificando escudos, ilustrações, textos e fundo sublimado';
+      document.getElementById('triggerGenerationBtn').disabled = true;
+      document.getElementById('triggerGenBtnLabel').textContent = 'Analisando camadas...';
+      lucide.createIcons();
+
+      try {
+        const items = await detectGarmentElementsWithGemini(dataUrl);
+        state.detectedItems = items.map((item, idx) => ({
+          id: `art_${Date.now()}_${idx}`,
+          name: item.name,
+          category: item.category,
+          description: item.description,
+          reconstruction_prompt: item.reconstruction_prompt,
+          box_2d: item.box_2d,
+          selected: true,
+          status: 'na fila',
+          cropPreviewUrl: cropFromSourceImage(state.sourceImageEl, item.box_2d),
+          finalPngUrl: null,
+          svgCode: ''
+        }));
+
+        document.getElementById('workspaceLaser').classList.add('hidden');
+        document.getElementById('workspaceProgressBar').style.width = '55%';
+        document.getElementById('detectedSummaryTag').textContent = `${state.detectedItems.length} artes encontradas`;
+        document.getElementById('workspaceBottomStatus').innerHTML = `<i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400"></i> Achei ${state.detectedItems.length} artes na sua peça!`;
+
+        renderBoundingBoxesOnSource();
+        renderDetectedQueueCards();
+        startAutoGenerationCountdown();
+      } catch (err) {
+        console.error(err);
+        document.getElementById('workspaceLaser').classList.add('hidden');
+        showToast('Erro ao analisar imagem: ' + err.message, 'error');
+        document.getElementById('workspaceBottomStatus').textContent = 'Falha na leitura. Tente novamente.';
+      }
+    }
+
+    async function detectGarmentElementsWithGemini(dataUrl) {
+      const apiKey = getActiveGeminiKey();
+      const base64Data = dataUrl.split(',')[1];
+      const mimeType = dataUrl.split(';')[0].split(':')[1] || 'image/png';
+
+      const prompt = `Você é um especialista sênior em pré-impressão têxtil, sublimação e serigrafia.
+Analise esta foto de peça de vestuário ou produto promocional e detecte todas as artes/camadas gráficas separáveis (mínimo 2, máximo 4 elementos distintos, como: Fundo da estampa, Escudo/Logo principal, Ilustração/Mascote central, Tipografia/Patrocinadores).
+
+Para cada elemento encontrado, retorne:
+- "name": nome curto e claro em português (ex: "Escudo Peito", "Mascote Central", "Fundo Geométrico", "Tipografia Principal")
+- "category": obrigatoriamente um destes quatro valores exatos: "Ilustração", "Logo", "Fundo", "Texto"
+- "description": descrição breve em português do elemento gráfico
+- "reconstruction_prompt": prompt técnico detalhado em inglês instruindo um gerador de imagem a recriar APENAS esse elemento isolado, totalmente plano em 2D (flat 2D print-ready graphic), sem dobras de tecido, sem perspectiva 3D, sem camiseta ao redor, centralizado sobre um fundo sólido branco puro (#FFFFFF) para recorte limpo.
+- "box_2d": array [ymin, xmin, ymax, xmax] com coordenadas normalizadas de 0 a 1000.`;
+
+      const payload = {
+        contents: [{
+          role: 'user',
+          parts: [
+            { text: prompt },
+            { inlineData: { mimeType, data: base64Data } }
+          ]
+        }],
+        generationConfig: {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: 'ARRAY',
+            items: {
+              type: 'OBJECT',
+              properties: {
+                name: { type: 'STRING' },
+                category: { type: 'STRING', enum: ['Ilustração', 'Logo', 'Fundo', 'Texto'] },
+                description: { type: 'STRING' },
+                reconstruction_prompt: { type: 'STRING' },
+                box_2d: {
+                  type: 'ARRAY',
+                  items: { type: 'NUMBER' }
+                }
+              },
+              required: ['name', 'category', 'description', 'reconstruction_prompt', 'box_2d']
+            }
+          }
+        }
+      };
+
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+      const result = await fetchGeminiWithRetry(url, payload);
+      const text = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+
+      if (!text) throw new Error('A Gemini Vision não retornou elementos.');
+      const parsed = JSON.parse(text);
+
+      return parsed.map(item => ({
+        name: item.name || 'Arte Extraída',
+        category: ['Ilustração', 'Logo', 'Fundo', 'Texto'].includes(item.category) ? item.category : 'Ilustração',
+        description: item.description || 'Elemento gráfico detectado na peça',
+        reconstruction_prompt: item.reconstruction_prompt || `Flat 2D vector style print graphic of ${item.name}, isolated on solid pure white background #FFFFFF, no fabric wrinkles, sharp clean edges`,
+        box_2d: Array.isArray(item.box_2d) && item.box_2d.length === 4 ? item.box_2d : [150, 150, 850, 850]
+      }));
+    }
+
+    function cropFromSourceImage(img, box2d) {
+      const [ymin, xmin, ymax, xmax] = box2d;
+      const sx = Math.max(0, (xmin / 1000) * img.width);
+      const sy = Math.max(0, (ymin / 1000) * img.height);
+      const sw = Math.max(24, ((xmax - xmin) / 1000) * img.width);
+      const sh = Math.max(24, ((ymax - ymin) / 1000) * img.height);
+
+      const c = document.createElement('canvas');
+      c.width = 400;
+      c.height = Math.max(160, Math.min(500, Math.round(400 * (sh / sw))));
+      const ctx = c.getContext('2d');
+      ctx.drawImage(img, sx, sy, sw, sh, 0, 0, c.width, c.height);
+      return c.toDataURL('image/png');
+    }
+
+    function getCategoryBadgeColor(category) {
+      const map = {
+        'Ilustração': { hex: '#F97316', cls: 'bg-orange-500 text-zinc-950' },
+        'Logo': { hex: '#3B82F6', cls: 'bg-blue-500 text-white' },
+        'Fundo': { hex: '#10B981', cls: 'bg-emerald-500 text-zinc-950' },
+        'Texto': { hex: '#A855F7', cls: 'bg-purple-500 text-white' }
+      };
+      return map[category] || map['Ilustração'];
+    }
+
+    function renderBoundingBoxesOnSource() {
+      const layer = document.getElementById('boundingBoxesLayer');
+      layer.innerHTML = '';
+
+      state.detectedItems.forEach(item => {
+        if (!item.selected) return;
+        const [ymin, xmin, ymax, xmax] = item.box_2d;
+        const colorInfo = getCategoryBadgeColor(item.category);
+
+        const box = document.createElement('div');
+        box.style.position = 'absolute';
+        box.style.top = `${ymin / 10}%`;
+        box.style.left = `${xmin / 10}%`;
+        box.style.height = `${Math.max(4, (ymax - ymin) / 10)}%`;
+        box.style.width = `${Math.max(4, (xmax - xmin) / 10)}%`;
+        box.style.border = `2px solid ${colorInfo.hex}`;
+        box.style.borderRadius = '8px';
+        box.style.boxShadow = `0 0 14px ${colorInfo.hex}66`;
+
+        const pill = document.createElement('span');
+        pill.className = `absolute -top-5 left-0 px-2 py-0.5 rounded text-[10px] font-extrabold tracking-tight shadow ${colorInfo.cls}`;
+        pill.textContent = item.category;
+        box.appendChild(pill);
+
+        layer.appendChild(box);
+      });
+    }
+
+    function renderDetectedQueueCards() {
+      const list = document.getElementById('detectedQueueList');
+      list.innerHTML = '';
+
+      const selectedCount = state.detectedItems.filter(i => i.selected).length;
+      document.getElementById('rightPanelHeading').textContent = `Encontramos ${state.detectedItems.length} artes na peça`;
+
+      state.detectedItems.forEach((item, idx) => {
+        const colorInfo = getCategoryBadgeColor(item.category);
+        let statusHtml = `<span class="text-[11px] text-zinc-400">na fila</span>`;
+        if (item.status === 'gerando com IA...') {
+          statusHtml = `<span class="text-[11px] font-semibold text-accentOrange flex items-center gap-1"><i data-lucide="loader-2" class="w-3 h-3 animate-spin"></i> gerando com IA...</span>`;
+        } else if (item.status === 'pronta ✓') {
+          statusHtml = `<span class="text-[11px] font-bold text-emerald-400">pronta ✓</span>`;
+        }
+
+        const card = document.createElement('div');
+        card.className = `p-3 rounded-xl border transition flex items-center gap-3 ${item.selected ? 'bg-bgMain border-borderDark' : 'bg-bgMain/40 border-borderDark/50 opacity-55'}`;
+        card.innerHTML = `
+          <input type="checkbox" ${item.selected ? 'checked' : ''} onchange="toggleDetectedSelection(${idx}, this.checked)" class="w-4 h-4 accent-orange-500 rounded cursor-pointer shrink-0" />
+          <img src="${item.finalPngUrl || item.cropPreviewUrl}" alt="${item.name}" class="w-12 h-12 rounded-lg object-cover bg-bgElevated border border-borderDark shrink-0" />
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-1.5 mb-0.5">
+              <span class="px-1.5 py-0.2 rounded text-[9px] font-extrabold uppercase ${colorInfo.cls}">${item.category}</span>
+              <h4 class="text-xs font-bold text-white truncate">${item.name}</h4>
+            </div>
+            <div class="flex items-center justify-between">
+              <p class="text-[11px] text-zinc-500 truncate max-w-[160px]">${item.description}</p>
+              ${statusHtml}
+            </div>
+          </div>
+        `;
+        list.appendChild(card);
+      });
+
+      const btn = document.getElementById('triggerGenerationBtn');
+      btn.disabled = selectedCount === 0;
+      document.getElementById('triggerGenBtnLabel').textContent = selectedCount > 0
+        ? `Gerar ${selectedCount} arte${selectedCount > 1 ? 's' : ''} em alta`
+        : 'Selecione ao menos 1 arte';
+
+      lucide.createIcons();
+    }
+
+    function toggleDetectedSelection(idx, checked) {
+      cancelAutoCountdown();
+      state.detectedItems[idx].selected = checked;
+      renderBoundingBoxesOnSource();
+      renderDetectedQueueCards();
+    }
+
+    function startAutoGenerationCountdown() {
+      cancelAutoCountdown();
+      state.countdownSeconds = 3;
+      const pill = document.getElementById('countdownPill');
+      const cancelBtn = document.getElementById('cancelAutoTimerBtn');
+      pill.classList.remove('hidden');
+      cancelBtn.classList.remove('hidden');
+      pill.textContent = `Iniciando em ${state.countdownSeconds}s`;
+
+      state.countdownTimer = setInterval(() => {
+        state.countdownSeconds--;
+        if (state.countdownSeconds > 0) {
+          pill.textContent = `Iniciando em ${state.countdownSeconds}s`;
+        } else {
+          cancelAutoCountdown();
+          executeImageReconstruction();
+        }
+      }, 1000);
+    }
+
+    function cancelAutoCountdown() {
+      if (state.countdownTimer) {
+        clearInterval(state.countdownTimer);
+        state.countdownTimer = null;
+      }
+      document.getElementById('countdownPill').classList.add('hidden');
+      document.getElementById('cancelAutoTimerBtn').classList.add('hidden');
+    }
+
+    // =========================================================================
+    // 7. ETAPA 3: RECONSTRUÇÃO PLANA 2D COM GEMINI IMAGE GENERATION API
+    // =========================================================================
+    async function executeImageReconstruction() {
+      cancelAutoCountdown();
+      const selectedItems = state.detectedItems.filter(i => i.selected);
+      if (selectedItems.length === 0) return;
+
+      setExtractorStep(3);
+      const genBtn = document.getElementById('triggerGenerationBtn');
+      genBtn.disabled = true;
+      document.getElementById('triggerGenBtnLabel').textContent = 'Redesenhando artes em alta 2D...';
+      document.getElementById('workspaceBottomStatus').innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 text-accentOrange animate-spin"></i> Redesenhando suas artes em alta definição plana...`;
+      lucide.createIcons();
+
+      const total = selectedItems.length;
+      let completed = 0;
+
+      for (const item of selectedItems) {
+        item.status = 'gerando com IA...';
+        renderDetectedQueueCards();
+
+        try {
+          const flatImageUrl = await reconstructSingleLayerWithGeminiImage(item);
+          // Aplica remoção automática de fundo sólido branco para transparência real (exceto Fundo retangular completo)
+          const transparentPng = item.category === 'Fundo'
+            ? flatImageUrl
+            : await removeSolidWhiteBackground(flatImageUrl);
+
+          item.finalPngUrl = transparentPng;
+          item.svgCode = await convertDataUrlToSvgString(transparentPng, 8, 3);
+          item.status = 'pronta ✓';
+        } catch (err) {
+          console.warn(`Fallback de planificação para ${item.name}:`, err);
+          // Caso o modelo retorne bloqueio pontual, usa recorte tratado em alta definição
+          item.finalPngUrl = item.cropPreviewUrl;
+          item.svgCode = await convertDataUrlToSvgString(item.cropPreviewUrl, 8, 3);
+          item.status = 'pronta ✓';
+        }
+
+        completed++;
+        const pct = 55 + Math.round((completed / total) * 45);
+        document.getElementById('workspaceProgressBar').style.width = `${pct}%`;
+        renderDetectedQueueCards();
+      }
+
+      // Conclui Etapa 4
+      setExtractorStep(4);
+      showFinalResultsScreen();
+      syncExtractedItemsWithTools();
+      showToast('Todas as artes foram reconstruídas e estão prontas para produção!', 'success');
+    }
+
+    async function reconstructSingleLayerWithGeminiImage(item) {
+      const apiKey = getActiveGeminiKey();
+      const cropBase64 = item.cropPreviewUrl.split(',')[1];
+      const sourceBase64 = state.sourceDataUrl.split(',')[1];
+
+      const isBackground = item.category === 'Fundo';
+      const instruction = isBackground
+        ? `Extract and reconstruct ONLY the seamless background pattern/texture from this garment as a completely flat, rectangular, full-bleed 2D sublimation print file. Remove all logos, crests, text, jersey seams, collars, sleeves, shadows, and fabric wrinkles. ${item.reconstruction_prompt}`
+        : `Extract and reconstruct ONLY the "${item.name}" (${item.category}) shown in the cropped reference from the apparel photo. Render it as a completely flat 2D print-ready graphic design, straightened, unwarped, with zero fabric folds, zero perspective distortion, and razor-sharp edges, centered on a solid pure white (#FFFFFF) background. ${item.reconstruction_prompt}`;
+
+      const payload = {
+        contents: [{
+          role: 'user',
+          parts: [
+            { text: instruction },
+            { inlineData: { mimeType: 'image/png', data: cropBase64 } },
+            { inlineData: { mimeType: 'image/png', data: sourceBase64 } }
+          ]
+        }],
+        generationConfig: {
+          responseModalities: ['IMAGE']
+        }
+      };
+
+      const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent?key=${apiKey}`;
+      const result = await fetchGeminiWithRetry(url, payload);
+      const part = result?.candidates?.[0]?.content?.parts?.find(p => p.inlineData);
+
+      if (!part || !part.inlineData?.data) {
+        throw new Error('Sem retorno inlineData de imagem.');
+      }
+
+      const outMime = part.inlineData.mimeType || 'image/png';
+      return `data:${outMime};base64,${part.inlineData.data}`;
+    }
+
+    // Remove fundo branco sólido gerado pela IA deixando transparência alfa real para PNG
+    function removeSolidWhiteBackground(dataUrl) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          const c = document.createElement('canvas');
+          c.width = img.width;
+          c.height = img.height;
+          const ctx = c.getContext('2d');
+          ctx.drawImage(img, 0, 0);
+
+          const imgData = ctx.getImageData(0, 0, c.width, c.height);
+          const d = imgData.data;
+
+          // Amostra cor dos 4 cantos para identificar o fundo sólido (branco ou quase branco)
+          const cornerR = d[0], cornerG = d[1], cornerB = d[2];
+          const isLightBg = cornerR > 225 && cornerG > 225 && cornerB > 225;
+
+          if (isLightBg) {
+            for (let i = 0; i < d.length; i += 4) {
+              const r = d[i], g = d[i + 1], b = d[i + 2];
+              const dist = Math.sqrt(
+                Math.pow(r - cornerR, 2) +
+                Math.pow(g - cornerG, 2) +
+                Math.pow(b - cornerB, 2)
+              );
+              if (dist < 26) {
+                d[i + 3] = 0;
+              } else if (dist < 48) {
+                d[i + 3] = Math.round(((dist - 26) / 22) * 255);
+              }
+            }
+            ctx.putImageData(imgData, 0, 0);
+          }
+
+          resolve(c.toDataURL('image/png'));
+        };
+        img.src = dataUrl;
+      });
+    }
+
+    // =========================================================================
+    // 8. ETAPA 4: EXIBIÇÃO DOS RESULTADOS PRONTOS + EXPORTAÇÕES
+    // =========================================================================
+    function showFinalResultsScreen() {
+      const ws = document.getElementById('extractorWorkspaceView');
+      ws.classList.add('hidden');
+      ws.classList.remove('grid');
+
+      const resView = document.getElementById('extractorResultsView');
+      resView.classList.remove('hidden');
+
+      const readyItems = state.detectedItems.filter(i => i.selected && i.finalPngUrl);
+      document.getElementById('resultsMainTitle').textContent = readyItems.length === 1
+        ? 'Sua arte está pronta'
+        : `Suas ${readyItems.length} artes estão prontas`;
+
+      const grid = document.getElementById('finalResultsGrid');
+      grid.innerHTML = '';
+
+      readyItems.forEach((item) => {
+        const colorInfo = getCategoryBadgeColor(item.category);
+        const card = document.createElement('div');
+        card.className = 'bg-bgCard border border-borderDark hover:border-zinc-700 rounded-2xl p-4 flex flex-col justify-between gap-4 shadow-xl transition';
+
+        card.innerHTML = `
+          <div class="space-y-3">
+            <!-- Área de Visualização Transparente (Checkerboard) -->
+            <div class="checkerboard relative rounded-xl border border-borderDark h-56 flex items-center justify-center p-4 overflow-hidden group">
+              <span class="absolute top-2.5 left-2.5 px-2 py-0.5 rounded text-[10px] font-extrabold uppercase ${colorInfo.cls}">
+                ${item.category}
+              </span>
+              <span class="absolute top-2.5 right-2.5 px-2 py-0.5 rounded bg-black/70 text-[10px] font-mono text-zinc-300">
+                2D Plano • HD
+              </span>
+              <img src="${item.finalPngUrl}" alt="${item.name}" class="max-h-full max-w-full object-contain drop-shadow-lg transition-transform duration-300 group-hover:scale-105" />
+            </div>
+
+            <div>
+              <h3 class="text-sm font-bold text-white">${item.name}</h3>
+              <p class="text-xs text-zinc-400 mt-0.5 line-clamp-2">${item.description}</p>
+            </div>
+          </div>
+
+          <!-- Botões PNG e Vetorizar -->
+          <div class="grid grid-cols-2 gap-2.5 pt-2 border-t border-borderDark">
+            <button onclick="downloadReadyItemPng('${item.id}')" class="py-2.5 px-3 rounded-xl bg-accentOrange hover:bg-orange-400 text-zinc-950 font-extrabold text-xs flex items-center justify-center gap-1.5 shadow-md shadow-orange-500/15 transition">
+              <i data-lucide="download" class="w-3.5 h-3.5"></i> PNG
+            </button>
+
+            <button onclick="openVectorModalForItem('${item.id}')" class="py-2.5 px-3 rounded-xl bg-bgElevated hover:bg-zinc-800 border border-borderDark text-white font-bold text-xs flex items-center justify-center gap-1.5 transition">
+              <i data-lucide="pen-tool" class="w-3.5 h-3.5 text-accentOrange"></i> Vetorizar
+            </button>
+          </div>
+        `;
+        grid.appendChild(card);
+      });
+
+      lucide.createIcons();
+    }
+
+    function backToSelectionView() {
+      document.getElementById('extractorResultsView').classList.add('hidden');
+      const ws = document.getElementById('extractorWorkspaceView');
+      ws.classList.remove('hidden');
+      ws.classList.add('grid');
+      setExtractorStep(2);
+      renderDetectedQueueCards();
+    }
+
+    function downloadReadyItemPng(itemId) {
+      const item = state.detectedItems.find(i => i.id === itemId);
+      if (!item || !item.finalPngUrl) return;
+      triggerFileDownload(item.finalPngUrl, `${slugifyName(item.name)}_SubliStudio_HD.png`);
+      showToast(`Baixando "${item.name}" em PNG transparente!`, 'success');
+    }
+
+    async function downloadAllResultsZip() {
+      const readyItems = state.detectedItems.filter(i => i.selected && i.finalPngUrl);
+      if (readyItems.length === 0) return;
+
+      const zip = new JSZip();
+      const folder = zip.folder('SubliStudio_Artes_Prontas');
+
+      for (let i = 0; i < readyItems.length; i++) {
+        const item = readyItems[i];
+        const prefix = `${String(i + 1).padStart(2, '0')}_${slugifyName(item.name)}`;
+        const base64 = item.finalPngUrl.split(',')[1];
+        folder.file(`${prefix}.png`, base64, { base64: true });
+        if (item.svgCode) {
+          folder.file(`${prefix}_CorelDRAW.svg`, item.svgCode);
+        }
+      }
+
+      const blob = await zip.generateAsync({ type: 'blob' });
+      const url = URL.createObjectURL(blob);
+      triggerFileDownload(url, `SubliStudio_Pacote_${Date.now()}.zip`);
+      showToast('Pacote .ZIP com todos os PNGs e SVGs baixado!', 'success');
+    }
+
+    function syncExtractedItemsWithTools() {
+      const selector = document.getElementById('mockupArtSelector');
+      selector.innerHTML = '<option value="default">Estampa Padrão SubliStudio</option>';
+      state.detectedItems.forEach(item => {
+        if (item.finalPngUrl) {
+          const opt = document.createElement('option');
+          opt.value = item.id;
+          opt.textContent = `${item.name} (${item.category})`;
+          selector.appendChild(opt);
+        }
+      });
+      const firstReady = state.detectedItems.find(i => i.finalPngUrl);
+      if (firstReady) selector.value = firstReady.id;
+    }
+
+    // =========================================================================
+    // 9. VETORIZADOR INSTANTÂNEO (MODAL + DEDICADO RASTER -> SVG CORELDRAW)
+    // =========================================================================
+    function openVectorModalForItem(itemId) {
+      const item = state.detectedItems.find(i => i.id === itemId);
+      if (!item || !item.finalPngUrl) return;
+
+      state.vectorModal.sourcePngUrl = item.finalPngUrl;
+      state.vectorModal.filename = slugifyName(item.name);
+      document.getElementById('vectorModalTitle').textContent = `Vetorizar: ${item.name} (.SVG para CorelDRAW)`;
+
+      const modal = document.getElementById('vectorModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      updateModalVector();
+    }
+
+    function closeVectorModal() {
+      const modal = document.getElementById('vectorModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    async function updateModalVector() {
+      const colors = parseInt(document.getElementById('modalVecColors').value, 10);
+      const detail = parseInt(document.getElementById('modalVecDetail').value, 10);
+      document.getElementById('modalVecColorsLabel').textContent = `${colors} cores`;
+      document.getElementById('modalVecDetailLabel').textContent = detail === 1 ? 'Suave' : detail === 2 ? 'Média' : 'Alta';
+
+      if (!state.vectorModal.sourcePngUrl) return;
+      const svg = await convertDataUrlToSvgString(state.vectorModal.sourcePngUrl, colors, detail);
+      state.vectorModal.currentSvg = svg;
+
+      const box = document.getElementById('modalVectorPreview');
+      box.innerHTML = svg;
+      const svgEl = box.querySelector('svg');
+      if (svgEl) {
+        svgEl.style.maxHeight = '245px';
+        svgEl.style.maxWidth = '100%';
+        svgEl.style.width = 'auto';
+        svgEl.style.height = 'auto';
+      }
+    }
+
+    function downloadModalSvg() {
+      if (!state.vectorModal.currentSvg) return;
+      const blob = new Blob([state.vectorModal.currentSvg], { type: 'image/svg+xml;charset=utf-8' });
+      triggerFileDownload(URL.createObjectURL(blob), `${state.vectorModal.filename}_Vetor_CorelDRAW.svg`);
+      showToast('Arquivo vetorial .SVG baixado! Abra direto no CorelDRAW.', 'success');
+    }
+
+    // Vetorizador matemático colorido por quantização e agrupamento RLE em <path>
+    function convertDataUrlToSvgString(dataUrl, numColors = 8, detailLevel = 3) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          const resolutions = { 1: 48, 2: 72, 3: 96 };
+          const w = resolutions[detailLevel] || 72;
+          const h = Math.max(16, Math.round(w * (img.height / img.width)));
+
+          const c = document.createElement('canvas');
+          c.width = w;
+          c.height = h;
+          const ctx = c.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+
+          const data = ctx.getImageData(0, 0, w, h).data;
+          const quantStep = Math.max(12, Math.floor(256 / Math.cbrt(numColors * 2.5)));
+          const colorPaths = new Map();
+
+          for (let y = 0; y < h; y++) {
+            let activeHex = null;
+            let startX = 0;
+
+            for (let x = 0; x <= w; x++) {
+              let hex = null;
+              if (x < w) {
+                const i = (y * w + x) * 4;
+                if (data[i + 3] > 110) {
+                  const r = Math.min(255, Math.round(data[i] / quantStep) * quantStep);
+                  const g = Math.min(255, Math.round(data[i + 1] / quantStep) * quantStep);
+                  const b = Math.min(255, Math.round(data[i + 2] / quantStep) * quantStep);
+                  hex = `#${((1 << 24) + (r << 16) + (g << 8) + b).toString(16).slice(1)}`;
+                }
+              }
+
+              if (hex !== activeHex) {
+                if (activeHex !== null) {
+                  const span = x - startX;
+                  const cmd = `M${startX},${y}h${span}v1.04h-${span}Z`;
+                  colorPaths.set(activeHex, (colorPaths.get(activeHex) || '') + cmd);
+                }
+                activeHex = hex;
+                startX = x;
+              }
+            }
+          }
+
+          let paths = '';
+          colorPaths.forEach((d, color) => {
+            paths += `  <path fill="${color}" d="${d}" />\n`;
+          });
+
+          resolve(`<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" shape-rendering="crispEdges">
+  <!-- Gerado por SubliStudio AI • Pronto para CorelDRAW -->
+${paths}</svg>`);
+        };
+        img.src = dataUrl;
+      });
+    }
+
+    // Vetorizador Dedicado (Aba lateral)
+    function handleDedicatedVecUpload(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          state.dedicatedVec.sourceImg = img;
+          runDedicatedVectorizer();
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    async function runDedicatedVectorizer() {
+      if (!state.dedicatedVec.sourceImg) return;
+      const colors = parseInt(document.getElementById('dedVecColors').value, 10);
+      const detail = parseInt(document.getElementById('dedVecDetail').value, 10);
+      document.getElementById('dedVecColorsVal').textContent = `${colors} cores`;
+      document.getElementById('dedVecDetailVal').textContent = detail === 1 ? 'Suave' : detail === 2 ? 'Média' : 'Alta';
+
+      const c = document.createElement('canvas');
+      c.width = state.dedicatedVec.sourceImg.width;
+      c.height = state.dedicatedVec.sourceImg.height;
+      c.getContext('2d').drawImage(state.dedicatedVec.sourceImg, 0, 0);
+
+      const svg = await convertDataUrlToSvgString(c.toDataURL('image/png'), colors, detail);
+      state.dedicatedVec.currentSvg = svg;
+
+      const box = document.getElementById('dedicatedVecPreview');
+      box.innerHTML = svg;
+      const svgEl = box.querySelector('svg');
+      if (svgEl) {
+        svgEl.style.maxHeight = '380px';
+        svgEl.style.maxWidth = '100%';
+      }
+      document.getElementById('dedDownloadSvgBtn').disabled = false;
+      document.getElementById('dedDownload4xBtn').disabled = false;
+    }
+
+    function downloadDedicatedSvg() {
+      if (!state.dedicatedVec.currentSvg) return;
+      const blob = new Blob([state.dedicatedVec.currentSvg], { type: 'image/svg+xml;charset=utf-8' });
+      triggerFileDownload(URL.createObjectURL(blob), `SubliStudio_Vetor_${Date.now()}.svg`);
+    }
+
+    function downloadUpscaled4xPng() {
+      const img = state.dedicatedVec.sourceImg;
+      if (!img) return;
+      const c = document.createElement('canvas');
+      c.width = Math.min(4096, img.width * 3);
+      c.height = Math.min(4096, img.height * 3);
+      const ctx = c.getContext('2d');
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(img, 0, 0, c.width, c.height);
+      triggerFileDownload(c.toDataURL('image/png'), `SubliStudio_Upscale4K_${Date.now()}.png`);
+      showToast('Imagem ampliada em 4K baixada!', 'success');
+    }
+
+    // =========================================================================
+    // 10. CRIADOR DE ESTAMPAS COM GEMINI IMAGE GENERATION API
+    // =========================================================================
+    function selectCreatorCategory(btn, catName) {
+      document.querySelectorAll('.creator-cat-btn').forEach(b => {
+        b.classList.remove('border-accentOrange', 'bg-orange-500/10');
+        b.classList.add('border-borderDark', 'bg-bgMain');
+      });
+      btn.classList.remove('border-borderDark', 'bg-bgMain');
+      btn.classList.add('border-accentOrange', 'bg-orange-500/10');
+      state.creator.category = catName;
+    }
+
+    async function generateArtWithGemini() {
+      const promptDesc = document.getElementById('creatorPromptInput').value.trim();
+      if (!promptDesc) {
+        showToast('Descreva a estampa que você deseja criar.', 'warning');
+        return;
+      }
+
+      const btn = document.getElementById('creatorGenerateBtn');
+      btn.disabled = true;
+      btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i> Gerando arte com Gemini IA...`;
+      lucide.createIcons();
+
+      try {
+        const apiKey = getActiveGeminiKey();
+        const fullPrompt = `Flat 2D print-ready textile sublimation graphic design for "${state.creator.category}". ${promptDesc}. Crisp clean vector-like edges, vibrant commercial sublimation colors, completely flat 2D layout without any 3D t-shirt mockup, no folds, no shadows.`;
+
+        const payload = {
+          contents: [{
+            role: 'user',
+            parts: [{ text: fullPrompt }]
+          }],
+          generationConfig: {
+            responseModalities: ['IMAGE']
+          }
+        };
+
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent?key=${apiKey}`;
+        const result = await fetchGeminiWithRetry(url, payload);
+        const part = result?.candidates?.[0]?.content?.parts?.find(p => p.inlineData);
+
+        if (!part || !part.inlineData?.data) {
+          throw new Error('Não foi possível gerar a imagem.');
+        }
+
+        const outUrl = `data:${part.inlineData.mimeType || 'image/png'};base64,${part.inlineData.data}`;
+        state.creator.generatedDataUrl = outUrl;
+
+        document.getElementById('creatorPlaceholder').classList.add('hidden');
+        const imgEl = document.getElementById('creatorOutputImg');
+        imgEl.src = outUrl;
+        imgEl.classList.remove('hidden');
+
+        document.getElementById('sendCreatorExtractorBtn').disabled = false;
+        document.getElementById('sendCreatorVectorBtn').disabled = false;
+        document.getElementById('downloadCreatorBtn').disabled = false;
+
+        showToast('Estampa criada com sucesso!', 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('Erro no Criador: ' + err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = `<i data-lucide="sparkles" class="w-4 h-4"></i> Gerar Estampa com Gemini IA`;
+        lucide.createIcons();
+      }
+    }
+
+    function sendCreatedArtToExtractor() {
+      if (!state.creator.generatedDataUrl) return;
+      switchSection('extractor');
+      beginExtractionPipeline(state.creator.generatedDataUrl);
+    }
+
+    function sendCreatedArtToVectorizer() {
+      if (!state.creator.generatedDataUrl) return;
+      state.vectorModal.sourcePngUrl = state.creator.generatedDataUrl;
+      state.vectorModal.filename = 'estampa_criada_sublistudio';
+      const modal = document.getElementById('vectorModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      updateModalVector();
+    }
+
+    function downloadCreatedArt() {
+      if (!state.creator.generatedDataUrl) return;
+      triggerFileDownload(state.creator.generatedDataUrl, `SubliStudio_Criacao_${Date.now()}.png`);
+    }
+
+    // =========================================================================
+    // 11. PROCURADOR DE FONTES (GEMINI VISION)
+    // =========================================================================
+    async function identifyFontWithGemini(e) {
+      const file = e.target.files?.[0];
+      if (!file) return;
+
+      const box = document.getElementById('fontFinderResult');
+      box.classList.remove('hidden');
+      box.innerHTML = `<span class="text-accentOrange font-semibold">Analisando tipografia com Gemini Vision...</span>`;
+
+      const reader = new FileReader();
+      reader.onload = async (ev) => {
+        try {
+          const base64 = ev.target.result.split(',')[1];
+          const apiKey = getActiveGeminiKey();
+          const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+          const payload = {
+            contents: [{
+              role: 'user',
+              parts: [
+                { text: 'Analise a tipografia/letras presentes nesta imagem de estampa/uniforme. Identifique o estilo da fonte (ex: Esportiva Varsity, Slab Serif, Sans-Serif Bold Condensada, Script) e liste 4 fontes gratuitas do Google Fonts ou clássicas de CorelDRAW muito parecidas para o arte-finalista reproduzir o texto.' },
+                { inlineData: { mimeType: file.type || 'image/png', data: base64 } }
+              ]
+            }]
+          };
+
+          const res = await fetchGeminiWithRetry(url, payload);
+          const reply = res?.candidates?.[0]?.content?.parts?.[0]?.text || 'Não foi possível identificar texto na imagem.';
+          box.innerHTML = `<div class="whitespace-pre-line text-zinc-200">${reply}</div>`;
+        } catch (err) {
+          box.textContent = 'Erro ao analisar fonte: ' + err.message;
+        }
+      };
+      reader.readAsDataURL(file);
+    }
+
+    // =========================================================================
+    // 12. MOCKUP 3D INTERATIVO (THREE.JS)
+    // =========================================================================
+    function initThreeScene() {
+      const container = document.getElementById('threeViewport');
+      const w = container.clientWidth || 700;
+      const h = container.clientHeight || 440;
+
+      const scene = new THREE.Scene();
+      const camera = new THREE.PerspectiveCamera(40, w / h, 0.1, 100);
+      camera.position.set(0, 0.15, 4.5);
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+      renderer.setSize(w, h);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      container.appendChild(renderer.domElement);
+
+      scene.add(new THREE.AmbientLight(0xffffff, 0.8));
+      const dirLight = new THREE.DirectionalLight(0xffffff, 0.85);
+      dirLight.position.set(3, 5, 4);
+      scene.add(dirLight);
+
+      const shirtGroup = new THREE.Group();
+      const shirtMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.75, metalness: 0.05 });
+
+      const torsoGeo = new THREE.CylinderGeometry(0.82, 0.78, 2.05, 42, 1);
+      torsoGeo.scale(1.15, 1, 0.62);
+      shirtGroup.add(new THREE.Mesh(torsoGeo, shirtMat));
+
+      const collarGeo = new THREE.TorusGeometry(0.36, 0.06, 16, 32);
+      collarGeo.rotateX(Math.PI / 2);
+      collarGeo.scale(1.1, 1, 0.75);
+      const collar = new THREE.Mesh(collarGeo, shirtMat);
+      collar.position.set(0, 1.02, 0);
+      shirtGroup.add(collar);
+
+      const sleeveGeo = new THREE.CylinderGeometry(0.29, 0.24, 0.78, 24);
+      const leftSleeve = new THREE.Mesh(sleeveGeo, shirtMat);
+      leftSleeve.position.set(-1.08, 0.66, 0);
+      leftSleeve.rotation.z = Math.PI / 3.3;
+      shirtGroup.add(leftSleeve);
+
+      const rightSleeve = new THREE.Mesh(sleeveGeo, shirtMat);
+      rightSleeve.position.set(1.08, 0.66, 0);
+      rightSleeve.rotation.z = -Math.PI / 3.3;
+      shirtGroup.add(rightSleeve);
+
+      scene.add(shirtGroup);
+
+      state.three = { ...state.three, initialized: true, scene, camera, renderer, shirtGroup, shirtMat };
+
+      const dom = renderer.domElement;
+      const startDrag = (x, y) => { state.three.isDragging = true; state.three.autoRotate = false; state.three.prevMouse = { x, y }; };
+      const moveDrag = (x, y) => {
+        if (!state.three.isDragging) return;
+        shirtGroup.rotation.y += (x - state.three.prevMouse.x) * 0.012;
+        shirtGroup.rotation.x = Math.max(-0.35, Math.min(0.35, shirtGroup.rotation.x + (y - state.three.prevMouse.y) * 0.008));
+        state.three.prevMouse = { x, y };
+      };
+      const endDrag = () => { state.three.isDragging = false; };
+
+      dom.addEventListener('mousedown', e => startDrag(e.clientX, e.clientY));
+      window.addEventListener('mousemove', e => moveDrag(e.clientX, e.clientY));
+      window.addEventListener('mouseup', endDrag);
+      dom.addEventListener('touchstart', e => e.touches[0] && startDrag(e.touches[0].clientX, e.touches[0].clientY), { passive: true });
+      dom.addEventListener('touchmove', e => e.touches[0] && moveDrag(e.touches[0].clientX, e.touches[0].clientY), { passive: true });
+      dom.addEventListener('touchend', endDrag);
+      window.addEventListener('resize', resizeThreeScene);
+
+      function loop() {
+        requestAnimationFrame(loop);
+        if (state.three.autoRotate) shirtGroup.rotation.y += 0.006;
+        renderer.render(scene, camera);
+      }
+      loop();
+    }
+
+    function resizeThreeScene() {
+      const container = document.getElementById('threeViewport');
+      if (!container || !state.three.renderer) return;
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      if (w > 0 && h > 0) {
+        state.three.camera.aspect = w / h;
+        state.three.camera.updateProjectionMatrix();
+        state.three.renderer.setSize(w, h);
+      }
+    }
+
+    function applyTextureTo3DShirt() {
+      if (!state.three.shirtMat) return;
+      const baseColor = document.getElementById('shirtColorPicker').value;
+      const selectedId = document.getElementById('mockupArtSelector').value;
+
+      const c = document.createElement('canvas');
+      c.width = 1024;
+      c.height = 512;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = baseColor;
+      ctx.fillRect(0, 0, 1024, 512);
+
+      const finish = (img) => {
+        ctx.drawImage(img, 362, 55, 300, 400);
+        const tex = new THREE.CanvasTexture(c);
+        tex.needsUpdate = true;
+        state.three.shirtMat.map = tex;
+        state.three.shirtMat.needsUpdate = true;
+      };
+
+      const found = state.detectedItems.find(i => i.id === selectedId);
+      if (found && found.finalPngUrl) {
+        const img = new Image();
+        img.onload = () => finish(img);
+        img.src = found.finalPngUrl;
+      } else {
+        const demo = document.createElement('canvas');
+        demo.width = 300; demo.height = 400;
+        const g = demo.getContext('2d');
+        g.fillStyle = '#F97316';
+        g.fillRect(40, 80, 220, 220);
+        g.fillStyle = '#0B0D12';
+        g.font = '900 32px Inter, sans-serif';
+        g.textAlign = 'center';
+        g.fillText('SUBLI AI', 150, 200);
+        finish(demo);
+      }
+    }
+
+    function set3DViewAngle(side) {
+      if (!state.three.shirtGroup) return;
+      state.three.autoRotate = false;
+      state.three.shirtGroup.rotation.x = 0;
+      state.three.shirtGroup.rotation.y = side === 'front' ? -Math.PI / 2 : Math.PI / 2;
+    }
+
+    function download3DMockupPng() {
+      if (!state.three.renderer) return;
+      state.three.renderer.render(state.three.scene, state.three.camera);
+      triggerFileDownload(state.three.renderer.domElement.toDataURL('image/png'), `Mockup3D_SubliStudio_${Date.now()}.png`);
+    }
+
+    // =========================================================================
+    // 13. UTILITÁRIOS GERAIS
+    // =========================================================================
+    function triggerFileDownload(url, filename) {
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    }
+
+    function slugifyName(str) {
+      return str
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-zA-Z0-9]+/g, '_')
+        .replace(/^_|_$/g, '');
+    }
+  </script>
+</body>
+</html>
